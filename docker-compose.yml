@@ -1,0 +1,11 @@
+services:
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    ports:
+      - "18480:18480"
+    environment:
+      PYTHONPATH: /app/src
+      PI_SHRINK_DB_PATH: /tmp/pi_shrink_align.sqlite3
+    restart: unless-stopped
