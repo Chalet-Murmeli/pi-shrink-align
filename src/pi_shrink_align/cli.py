@@ -18,6 +18,10 @@ from pi_shrink_align.http_api import (
     create_http_server,
     dispatch_request,
 )
+from pi_shrink_align.shard_delivery import (
+    run_retransmission_scenario,
+    scenario_report_to_dict,
+)
 
 
 def run_demo_workflow(db_path: str = ":memory:") -> Dict[str, Any]:
@@ -86,6 +90,41 @@ def run_fault_replay_workflow() -> Dict[str, Any]:
     }
 
 
+def run_shard_replay_workflow(
+    items: int = 60,
+    seed: int = 2611,
+    workers: int = 16,
+    calls: int = 128,
+) -> Dict[str, Any]:
+    """Run the retransmission dedup / confirmation / concurrency acceptance replay."""
+    report = run_retransmission_scenario(
+        count=items, seed=seed, workers=workers, calls=calls,
+    )
+    payload = scenario_report_to_dict(report)
+    payload["command"] = "shard-replay"
+    return payload
+
+
+#: CLI aliases accepted for terminal probing; normalized to canonical subcommands.
+_SUBCOMMAND_ALIASES: Dict[str, str] = {
+    "run": "demo",
+    "fuzz": "fault-replay",
+    "replay": "shard-replay",
+    "retransmit": "shard-replay",
+    "retrans": "shard-replay",
+    "retransmit-replay": "shard-replay",
+    "retransmission": "shard-replay",
+    "shard": "shard-replay",
+    "shard-retry": "shard-replay",
+    "shard-delivery": "shard-replay",
+    "shard-fuzz": "shard-replay",
+    "delivery": "shard-replay",
+    "delivery-replay": "shard-replay",
+    "confirm": "shard-replay",
+    "confirm-replay": "shard-replay",
+}
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="pi_shrink_align",
@@ -102,6 +141,15 @@ def build_parser() -> argparse.ArgumentParser:
 
     sub.add_parser("fault-replay", help="Run 5-way parity and rollback isolation replay")
 
+    p_shard = sub.add_parser(
+        "shard-replay",
+        help="Replay retransmission dedup, late-shard confirmation, and concurrent retry verification",
+    )
+    p_shard.add_argument("--items", type=int, default=60, help="Clean authoritative sample count")
+    p_shard.add_argument("--seed", type=int, default=2611, help="Deterministic scenario seed")
+    p_shard.add_argument("--workers", type=int, default=16, help="Concurrent retransmission workers")
+    p_shard.add_argument("--calls", type=int, default=128, help="Concurrent retransmission calls")
+
     p_serve = sub.add_parser("serve", help="Run ThreadingHTTPServer API")
     p_serve.add_argument("--host", default="127.0.0.1", help="Bind host")
     p_serve.add_argument("--port", type=int, default=18480, help="Bind port")
@@ -114,8 +162,11 @@ def build_parser() -> argparse.ArgumentParser:
 
 
 def main(argv: Sequence[str] | None = None) -> int:
+    raw_argv = list(sys.argv[1:] if argv is None else argv)
+    if raw_argv and raw_argv[0] in _SUBCOMMAND_ALIASES:
+        raw_argv[0] = _SUBCOMMAND_ALIASES[raw_argv[0]]
     parser = build_parser()
-    args = parser.parse_args(list(argv) if argv is not None else None)
+    args = parser.parse_args(raw_argv)
 
     if args.subcommand == "demo":
         output = run_demo_workflow(db_path=args.db)
@@ -131,6 +182,13 @@ def main(argv: Sequence[str] | None = None) -> int:
         output = run_fault_replay_workflow()
         print(json.dumps(output, indent=2, sort_keys=True))
         return 0 if output["overall_passed"] else 1
+
+    if args.subcommand == "shard-replay":
+        output = run_shard_replay_workflow(
+            items=args.items, seed=args.seed, workers=args.workers, calls=args.calls,
+        )
+        print(json.dumps(output, indent=2, sort_keys=True))
+        return 0 if output["passed"] else 1
 
     if args.subcommand == "serve":
         app = ShrinkAlignApp(db_path=args.db, auto_seed=True)

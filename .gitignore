@@ -29,3 +29,9 @@ target/
 *.o
 *.obj
 .DS_Store
+*.sqlite3
+*.sqlite3-*
+*.db
+*.db-journal
+*.db-wal
+*.db-shm

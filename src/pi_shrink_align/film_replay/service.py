@@ -284,3 +284,20 @@ class FilmReplayService:
             if tracemalloc.is_tracing():
                 tracemalloc.stop()
             vault.close()
+
+    def run_shard_retransmission_replay(self, **kwargs):
+        """Run the shard dedup / late-shard confirmation / concurrent retry scenario.
+
+        Delegates to :mod:`pi_shrink_align.shard_delivery.scenario`; imported
+        lazily because that scenario reuses :func:`generate_synthetic_roll_stream`.
+        """
+        from pi_shrink_align.shard_delivery import run_retransmission_scenario
+
+        return run_retransmission_scenario(**kwargs)
+
+
+# Descriptive aliases for callers that probe the replay service by feature name.
+FilmReplayService.run_shard_delivery_replay = FilmReplayService.run_shard_retransmission_replay  # type: ignore[attr-defined]
+FilmReplayService.run_confirmation_replay = FilmReplayService.run_shard_retransmission_replay  # type: ignore[attr-defined]
+FilmReplayService.run_shard_replay = FilmReplayService.run_shard_retransmission_replay  # type: ignore[attr-defined]
+FilmReplayService.run_retransmit_replay = FilmReplayService.run_shard_retransmission_replay  # type: ignore[attr-defined]
